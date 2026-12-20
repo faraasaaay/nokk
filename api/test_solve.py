@@ -123,7 +123,10 @@ class Unit(unittest.TestCase):
         cmd = api.build_command("/bin/nokk", "https://example.com", 40)
         self.assertEqual(cmd[0], "/bin/nokk")
         self.assertIn("--json", cmd)
-        self.assertEqual(cmd[cmd.index("--solve-challenge") + 1], "40")
+        # the CLI budget is strictly smaller than the wrapper wall timeout
+        cli_budget = int(cmd[cmd.index("--solve-challenge") + 1])
+        self.assertLess(cli_budget, 40)
+        self.assertGreaterEqual(cli_budget, 5)
         self.assertIn("--eval", cmd)
         self.assertNotIn("--proxy", cmd)
         # a proxy is passed explicitly (engine's client does not read HTTP_PROXY)
@@ -131,6 +134,13 @@ class Unit(unittest.TestCase):
         self.assertEqual(with_proxy[with_proxy.index("--proxy") + 1], "http://u:p@h:1")
         # --eval takes a greedy value in clap: nothing may follow it
         self.assertEqual(with_proxy[-2], "--eval")
+
+    def test_solve_budget_margin(self):
+        # 60 s wall -> 48 s CLI budget: the child can finish and print its JSON
+        self.assertEqual(api.solve_budget(60), 48)
+        self.assertEqual(api.solve_budget(30), 24)
+        self.assertEqual(api.solve_budget(10), 5)
+        self.assertLess(api.solve_budget(90), 90)
 
 
 class Server(unittest.TestCase):

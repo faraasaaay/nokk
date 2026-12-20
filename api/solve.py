@@ -184,12 +184,26 @@ def host_page(sitekey):
     )
 
 
+def solve_budget(wall_timeout):
+    """The CLI's `--solve-challenge` budget for a wrapper wall timeout.
+
+    `--solve-challenge N` spends N seconds *after* the page load (~1-3 s) and
+    startup, then the CLI still has to print its JSON and exit: the wrapper's
+    wall timeout has to be strictly larger than N plus that tail. Leaving the
+    same N for both (earlier: 60 and 60) killed the child at 60 s exactly when
+    the challenge was about to time out, so the API answered 504 instead of
+    the 424 the CLI's own JSON would have produced."""
+    return int(max(5, wall_timeout - max(5.0, min(15.0, wall_timeout * 0.2))))
+
+
 def build_command(bin_path, load_url, timeout, proxy=None):
     """argv for nokk. nokk's client ignores HTTP_PROXY by design (a fingerprint
     must not depend on the host's env), so the proxy goes on the command line.
     The child's argv is host-local (same container); credentials in our own
-    process list are the cost of the engine's explicit-proxy-only design."""
-    js_timeout = int(max(5, min(timeout, 600)))
+    process list are the cost of the engine's explicit-proxy-only design.
+
+    `timeout` is the wrapper wall timeout; the CLI gets the smaller budget."""
+    js_timeout = solve_budget(timeout)
     cmd = [
         bin_path,
         "--log", "error",
