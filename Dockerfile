@@ -71,3 +71,30 @@ USER nonroot
 EXPOSE 9222
 ENTRYPOINT ["/usr/local/bin/nokk"]
 CMD ["--host", "0.0.0.0", "--port", "9222"]
+
+# ---- runtime: /solve API (Koyeb / Railway default Dockerfile) -----------------
+# `docker build --target solve-api .`  or  `docker build -f api/Dockerfile api/`
+# with nokk beside it. Python stdlib only: no pip install. The health check is
+# GET /health on $PORT (8000); the nokk binary is the same release build.
+FROM python:3.12-slim AS solve-api
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        ca-certificates libstdc++6 \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /app
+COPY --from=build /src/target/release/nokk /app/nokk
+COPY api/solve.py /app/solve.py
+RUN chmod +x /app/nokk \
+    && useradd --system --uid 10001 --user-group nokk
+# One solve peaks ~430 MB with the GC hint on (measured ~575 -> ~430 MB);
+# one at a time, so a 512 MB instance fits.
+ENV NOKK_GC_HINT_MS=0 \
+    NOKK_CACHE_DIR=/tmp/nokk-cache \
+    NOKK_BIN=/app/nokk \
+    HOST=0.0.0.0 \
+    PORT=8000 \
+    NOKK_SOLVE_CONCURRENCY=1
+USER nokk
+EXPOSE 8000
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
+    CMD python -c "import os,urllib.request; urllib.request.urlopen('http://127.0.0.1:%s/health' % os.environ.get('PORT','8000'), timeout=4)"
+CMD ["sh", "-c", "exec python /app/solve.py"]

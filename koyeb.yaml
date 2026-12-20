@@ -1,0 +1,37 @@
+# Koyeb deployment for the /solve API (optional; the Koyeb UI works too).
+#   koyeb deploy . --file koyeb.yaml
+# Uses the repo-root Dockerfile's `solve-api` stage: builds nokk from source.
+services:
+  - type: web
+    name: nokk-solve
+    git:
+      repository: faraasaaay/nokk
+      branch: main
+      # Build with the root Dockerfile's API stage.
+      builder: dockerfile
+    dockerfile:
+      path: Dockerfile
+      target: solve-api
+    ports:
+      - port: 8000
+        protocol: http
+    health_checks:
+      - path: /health
+        port: 8000
+        http:
+          interval: 15
+          grace_period: 30
+    instance_types:
+      - type: small        # 512 MB — room for one solve (~430 MB peak)
+    scaling:
+      min: 1
+      max: 1
+    env:
+      - key: API_TOKEN          # set the secret in the Koyeb dashboard
+        value: CHANGE_ME
+      - key: NOKK_SOLVE_CONCURRENCY
+        value: "1"
+      - key: NOKK_GC_HINT_MS
+        value: "0"
+      - key: NOKK_CACHE_DIR
+        value: /tmp/nokk-cache

@@ -1,0 +1,54 @@
+name: fork-build
+
+# The fork's own build: a Linux x86_64 nokk for the /solve API on Koyeb/Railway.
+# Manual only (Actions -> fork-build -> Run workflow): the upstream tests are
+# heavy and a fork does not need them on every push.
+#
+# Koyeb/Railway can also build straight from the repo with the root Dockerfile
+# (`--target solve-api`); this artifact is the alternative when you want the
+# binary beside api/solve.py in a local `docker build -f api/Dockerfile`.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: nokk (linux x86_64)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: fork-build
+
+      # BoringSSL (wreq) compiles from source: cmake + clang; bindgen needs libclang.
+      - name: Install build deps (BoringSSL needs clang + cmake)
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends clang libclang-dev pkg-config cmake
+
+      - name: Build release binary
+        run: |
+          # libclang is under /usr/lib/llvm-N/lib on the runner, /usr/lib elsewhere.
+          export LIBCLANG_PATH="$(dirname "$(find /usr/lib -name 'libclang.so*' | head -1)")"
+          cargo build --release --bin nokk
+          ./target/release/nokk --version || true
+
+      - name: Collect API artifacts
+        run: |
+          mkdir -p dist/api
+          cp target/release/nokk dist/nokk
+          cp api/solve.py api/requirements.txt dist/api/
+          [ -f api/Dockerfile ] && cp api/Dockerfile dist/api/ || true
+
+      - name: Upload binary artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fork-binary
+          path: dist/
+          retention-days: 14

@@ -1,0 +1,3 @@
+# solve.py uses only the Python standard library. Nothing to install.
+# (Kept so deploy packs that expect the file, and so a future framework
+# variant has an obvious home.)
